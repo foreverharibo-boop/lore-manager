@@ -149,6 +149,7 @@ const state = {
     sorting: false,
     navDragging: false,
     tokenCache: new Map(),
+    tokenContentHashes: new WeakMap(),
     tokenCacheTouched: new Map(),
     tokenCachePersistTimer: null,
     entryTokenTimers: new Map(),
@@ -3550,6 +3551,7 @@ function syncMetadataFieldAppearance(view, field, name, force = false) {
     const style = getComputedStyle(target);
     // Use the user's actual theme and native control size, including manually
     // resized keyword fields. Never copy a value, name or native save handler.
+    const appearance = [];
     for (const property of [
         'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing',
         'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
@@ -3560,7 +3562,7 @@ function syncMetadataFieldAppearance(view, field, name, force = false) {
         'background-color', 'color', 'box-shadow',
     ]) {
         const value = style.getPropertyValue(property);
-        if (value && view.style.getPropertyValue(property) !== value) view.style.setProperty(property, value, 'important');
+        if (value) appearance.push([property, value]);
     }
     let height = target.getBoundingClientRect().height;
     if (!height && style.height.endsWith('px')) {
@@ -3571,6 +3573,12 @@ function syncMetadataFieldAppearance(view, field, name, force = false) {
         }
     }
     if (!height) height = parseFloat(style.minHeight) || 0;
+    // Finish reading native metrics before changing the translated field.
+    // Writing its theme first invalidates layout immediately before the height
+    // read, forcing another synchronous layout for every translated title.
+    for (const [property, value] of appearance) {
+        if (view.style.getPropertyValue(property) !== value) view.style.setProperty(property, value, 'important');
+    }
     if (height > 0) for (const property of ['height', 'min-height', 'max-height']) {
         const value = `${height}px`;
         if (view.style.getPropertyValue(property) !== value) view.style.setProperty(property, value, 'important');
@@ -6641,6 +6649,15 @@ function lorebookEntries(data) {
     return Object.values(data?.entries ?? {}).filter(entry => entry && typeof entry.content === 'string');
 }
 
+function entryContentHash(entry) {
+    const content = entry.content;
+    const cached = state.tokenContentHashes.get(entry);
+    if (cached?.content === content) return cached.hash;
+    const hash = hashText(content);
+    state.tokenContentHashes.set(entry, { content, hash });
+    return hash;
+}
+
 function getBookTokenCache(book) {
     if (!state.tokenCache.has(book)) state.tokenCache.set(book, new Map());
     state.tokenCacheTouched.set(book, Date.now());
@@ -6713,7 +6730,7 @@ function renderTokenSummary(book, data) {
     let vectorizedReadyCount = 0;
     for (const entry of entries) {
         const cached = cache.get(String(entry.uid));
-        const isReady = cached?.hash === hashText(entry.content);
+        const isReady = cached?.hash === entryContentHash(entry);
         if (isReady) {
             total += cached.count;
             readyCount++;
@@ -6767,7 +6784,12 @@ function renderTokenSummary(book, data) {
 
 function queueTokenSummaryRender(book, data) {
     clearTimeout(state.tokenRenderTimer);
-    state.tokenRenderTimer = setTimeout(() => renderTokenSummary(book, data), 16);
+    const expectedSwitchRunId = state.bookSwitchRunId;
+    state.tokenRenderTimer = setTimeout(() => {
+        state.tokenRenderTimer = null;
+        if (state.bookSwitchRunId !== expectedSwitchRunId || currentBookName() !== book) return;
+        renderTokenSummary(book, data);
+    }, 16);
 }
 
 function setTokenSummaryPending() {
@@ -6923,13 +6945,18 @@ function loadCurrentBookDataOnce(book) {
     if (state.currentBook === book && state.currentBookData?.entries) {
         return Promise.resolve(state.currentBookData);
     }
-    if (state.bookDataHydration?.book === book && state.bookDataHydration.promise) {
+    if (state.bookDataHydration?.book === book
+        && state.bookDataHydration.runId === state.bookSwitchRunId
+        && state.bookDataHydration.promise) {
         return state.bookDataHydration.promise;
     }
 
-    const hydration = { book, promise: null };
+    const hydration = { book, runId: state.bookSwitchRunId, promise: null };
     hydration.promise = Promise.resolve(loadWorldInfo(book))
         .then(data => {
+            if (hydration.runId !== state.bookSwitchRunId || currentBookName() !== book) return null;
+            // A save event may have supplied newer data while this read was in flight.
+            if (state.currentBook === book && state.currentBookData?.entries) return state.currentBookData;
             if (currentBookName() === book && data?.entries) {
                 state.currentBook = book;
                 state.currentBookData = data;
@@ -6969,7 +6996,7 @@ async function refreshTokenSummary(forcedData = null) {
         // 목록 공개 직후 데이터 동기화와 토큰 계산이 같은 로어북을 동시에
         // 요청하지 않도록 하나의 진행 중 요청을 공유한다.
         const data = forcedData || await loadCurrentBookDataOnce(book);
-        if (currentBookName() !== book) return;
+        if (currentBookName() !== book || runId !== state.tokenRunId) return;
         if (!data?.entries) return;
         state.currentBook = book;
         state.currentBookData = data;
@@ -6980,7 +7007,7 @@ async function refreshTokenSummary(forcedData = null) {
             if (!liveUids.has(uid)) cache.delete(uid);
         }
 
-        const staleEntries = entries.filter(entry => cache.get(String(entry.uid))?.hash !== hashText(entry.content));
+        const staleEntries = entries.filter(entry => cache.get(String(entry.uid))?.hash !== entryContentHash(entry));
         renderTokenSummary(book, data);
         state.tokenRefreshRunId = runId;
         // 모바일 WebView에서 토크나이저 8개 동시 실행은 메인 스레드를 오래
@@ -6992,11 +7019,11 @@ async function refreshTokenSummary(forcedData = null) {
             // 메인 스레드를 돌려준다. 계산 결과와 캐시 형식은 바뀌지 않는다.
             if (index > 0) await new Promise(resolve => setTimeout(resolve, 0));
             if (runId !== state.tokenRunId || currentBookName() !== book) return;
-            const contentHash = hashText(entry.content);
+            const contentHash = entryContentHash(entry);
             const count = Number(await getTokenCountAsync(entry.content)) || 0;
             if (runId !== state.tokenRunId || currentBookName() !== book) return;
             const latest = data.entries?.[entry.uid] ?? data.entries?.[Number(entry.uid)];
-            if (latest && hashText(latest.content) === contentHash) {
+            if (latest && entryContentHash(latest) === contentHash) {
                 cache.set(String(entry.uid), { hash: contentHash, count });
                 if (runId === state.tokenRunId) queueTokenSummaryRender(book, data);
             }
@@ -7006,13 +7033,14 @@ async function refreshTokenSummary(forcedData = null) {
         renderTokenSummary(book, data);
     } catch (error) {
         console.warn('[로어북 매니저] Failed to count tokens', error);
+        if (currentBookName() !== book || runId !== state.tokenRunId) return;
         totalElement.textContent = '계산 실패';
         selectiveElement.textContent = '계산 실패';
         constantElement.textContent = '계산 실패';
         vectorizedElement.textContent = '계산 실패';
     } finally {
         if (state.tokenRefreshRunId === runId) state.tokenRefreshRunId = 0;
-        state.pendingBookSwitch = '';
+        if (runId === state.tokenRunId && currentBookName() === book) state.pendingBookSwitch = '';
     }
 }
 
@@ -7022,8 +7050,11 @@ function scheduleTokenSummary(data = null, delay = 500) {
         cancelIdleCallback(state.tokenIdleHandle);
     }
     state.tokenIdleHandle = null;
+    const expectedBook = currentBookName();
+    const expectedSwitchRunId = state.bookSwitchRunId;
     state.tokenTimer = setTimeout(() => {
         state.tokenTimer = null;
+        if (currentBookName() !== expectedBook || state.bookSwitchRunId !== expectedSwitchRunId) return;
         void refreshTokenSummary(data);
     }, delay);
 }
@@ -7035,12 +7066,13 @@ function scheduleInitialTokenSummary(data = null, delay = 180) {
     }
     state.tokenIdleHandle = null;
     const expectedBook = currentBookName();
+    const expectedSwitchRunId = state.bookSwitchRunId;
     state.tokenTimer = setTimeout(() => {
         state.tokenTimer = null;
         const run = () => {
             state.tokenTimer = null;
             state.tokenIdleHandle = null;
-            if (currentBookName() !== expectedBook) return;
+            if (currentBookName() !== expectedBook || state.bookSwitchRunId !== expectedSwitchRunId) return;
             // 실리태번이 아직 새 로어북을 받는 중이면 동일 데이터를 다시
             // 요청하지 않는다. 목록이 완성된 뒤 캐시된 데이터로 계산한다.
             const entriesList = document.getElementById('world_popup_entries_list');
@@ -7129,16 +7161,17 @@ function finishWorldDrawerOpenLoading() {
 function hydrateCurrentBookDataAfterReveal(book) {
     if (!book || currentBookName() !== book) return;
     if (state.currentBook === book && state.currentBookData?.entries) return;
+    const expectedSwitchRunId = state.bookSwitchRunId;
     void loadCurrentBookDataOnce(book)
         .then(data => {
-            if (currentBookName() !== book || !data?.entries) return;
+            if (state.bookSwitchRunId !== expectedSwitchRunId || currentBookName() !== book || !data?.entries) return;
             renderTokenSummary(book, data);
         })
         .catch(error => console.warn('[로어북 매니저] 로어북 데이터 동기화 실패', error))
         .finally(() => {
             // 데이터 동기화가 실패해도 다음 기본 동기화 주기가 다시 시도할 수
             // 있도록 전환 표식을 영구히 붙잡아 두지 않는다.
-            if (currentBookName() === book && state.currentBook !== book) {
+            if (state.bookSwitchRunId === expectedSwitchRunId && currentBookName() === book && state.currentBook !== book) {
                 state.pendingBookSwitch = '';
             }
         });

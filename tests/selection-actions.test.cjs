@@ -549,3 +549,24 @@ test('native resize observer refreshes cached translation dimensions', () => {
         assert.equal(view.style.height, '64px');
     } finally { f.close(); }
 });
+
+test('translation appearance reads native height before writing layout-affecting styles', () => {
+    const f = fixture();
+    try {
+        const ui = f.ui(0);
+        ui.entry.insertAdjacentHTML('afterbegin', '<div class="slb-title-field"><textarea name="comment" style="height:29px;padding:3px;color:rgb(10, 20, 30)">Title</textarea></div>');
+        f.settings.translations['A:0'] = { language: 'ko', fields: { comment: { source: 'Title', text: '제목' } } };
+        const source = ui.entry.querySelector('[name="comment"]');
+        source.getBoundingClientRect = () => {
+            const view = ui.entry.querySelector('[data-field="comment"]');
+            assert.equal(view.style.length, 0, 'no translated-field writes before native layout is measured');
+            return { height: 37 };
+        };
+        f.context.syncMetadataTranslations(ui.entry);
+        const view = ui.entry.querySelector('[data-field="comment"]');
+        assert.equal(view.style.height, '37px');
+        assert.equal(view.style.color, 'rgb(10, 20, 30)');
+        assert.equal(view.style.paddingTop, '3px');
+        assert.equal(source.value, 'Title');
+    } finally { f.close(); }
+});
