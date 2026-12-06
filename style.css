@@ -5172,3 +5172,24 @@
     }
     #slb-ai-tools .slb-manager-mode-options { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* AI revision preview lives inside SillyTavern's popup, outside WorldInfo. */
+.slb-revision-preview { text-align: start; min-width: 0; }
+.slb-revision-preview .slb-revision-change {
+    display: grid;
+    gap: 6px;
+    padding: 12px 0;
+    border-top: 1px solid var(--SmartThemeBorderColor, currentColor);
+}
+.slb-revision-preview pre {
+    margin: 0;
+    padding: 8px;
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: inherit;
+    border: 1px solid var(--SmartThemeBorderColor, currentColor);
+    border-radius: 6px;
+}
+.slb-revision-preview .slb-revision-note { font-size: .9em; }
