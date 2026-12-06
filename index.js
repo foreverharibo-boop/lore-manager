@@ -6846,9 +6846,9 @@ function scheduleEntryTokenCount(book, uid, content) {
     state.entryTokenTimers.set(timerKey, timer);
 }
 
-function enforceActivationOverviewIntegrity() {
+function enforceActivationOverviewIntegrity(entries = renderedEntries()) {
     if (state.sorting) return;
-    for (const entry of renderedEntries()) {
+    for (const entry of entries) {
         if (state.closingEntryDrawers.has(entry)) continue;
         const overview = entry.querySelector('.slb-activation-overview');
         if (!overview) continue;
@@ -6872,7 +6872,7 @@ function enforceActivationOverviewIntegrity() {
     }
 }
 
-function syncLiveEditorTokens() {
+function syncLiveEditorTokens(entries = renderedEntries()) {
     if (state.sorting || state.navDragging) return;
     if (document.visibilityState === 'hidden') return;
     const book = currentBookName();
@@ -6901,7 +6901,7 @@ function syncLiveEditorTokens() {
 
     let activeChanged = false;
     const cache = getBookTokenCache(book);
-    for (const entryElement of renderedEntries()) {
+    for (const entryElement of entries) {
         const uid = getUid(entryElement);
         const dataEntry = data.entries?.[uid] ?? data.entries?.[Number(uid)];
         if (!dataEntry) continue;
@@ -6923,21 +6923,39 @@ function syncLiveEditorTokens() {
         // 입력/change 이벤트가 실제 편집은 즉시 처리한다. 이 폴링은 이벤트를
         // 거치지 않은 프로그램적 변경만 보완하므로 열린 항목만 검사한다.
         // 접힌 모든 원문을 매번 해시하면 긴 로어북에서 모바일 UI가 멎는다.
-        if (!isEntryEditorRendered(entryElement)) continue;
         const source = entryElement.querySelector('textarea[name="content"]');
         if (!source) continue;
-        const sourceHash = hashText(source.value);
+        // Collapsed native entries usually have no editor content at all.
+        // Do not force layout to establish visibility until there is a source.
+        if (!isEntryEditorRendered(entryElement)) continue;
+        const content = source.value;
+        const sourceHash = content === dataEntry.content ? entryContentHash(dataEntry) : hashText(content);
         const timerKey = `${book}:${uid}`;
         if (
             cache.get(String(uid))?.hash !== sourceHash
             && !state.entryTokenTimers.has(timerKey)
             && !state.tokenRefreshRunId
         ) {
-            scheduleEntryTokenCount(book, uid, source.value);
+            scheduleEntryTokenCount(book, uid, content);
         }
     }
 
     if (activeChanged) renderTokenSummary(book, data);
+}
+
+function runLiveWorkspaceSync() {
+    // This timer only supplements real input/save/drawer events. A hidden or
+    // unfinished workspace needs no periodic DOM scans, theme reads or repairs.
+    if (document.visibilityState === 'hidden' || !isWorldInfoDrawerOpen()
+        || state.bookSwitch || state.worldDrawerOpening || state.enhancing
+        || state.sorting || state.navDragging) return;
+    const entries = renderedEntries();
+    syncLiveEditorTokens(entries);
+    // A programmatic book change can be detected by the token synchronizer.
+    // Let the normal transition finish before touching that partial page.
+    if (state.bookSwitch || state.enhancing) return;
+    enforceActivationOverviewIntegrity(entries);
+    if (getSettings().showMobileEntryState) refreshBadgeThemeColors(entries);
 }
 
 function loadCurrentBookDataOnce(book) {
@@ -7769,7 +7787,7 @@ function bindEvents() {
             renderTokenSummary(name, data);
             const cache = getBookTokenCache(name);
             const contentChanged = lorebookEntries(data)
-                .some(entry => cache.get(String(entry.uid))?.hash !== hashText(entry.content));
+                .some(entry => cache.get(String(entry.uid))?.hash !== entryContentHash(entry));
             if (contentChanged && !state.tokenRefreshRunId) scheduleTokenSummary(data, 80);
             // 일부 ST/확장 조합이 저장 뒤 같은 editor 노드의 내용만 교체해도
             // stale marker 때문에 탭 재구성을 건너뛰지 않도록 제한적으로 확인한다.
@@ -7861,11 +7879,7 @@ function init() {
     // 꾸민다. 항목이 아직 없다면 이후 DOM observer가 동일 경로를 실행한다.
     enhanceAll();
     scheduleInitialTokenSummary();
-    state.liveSyncTimer = setInterval(() => {
-        enforceActivationOverviewIntegrity();
-        refreshBadgeThemeColors();
-        syncLiveEditorTokens();
-    }, 1000);
+    state.liveSyncTimer = setInterval(runLiveWorkspaceSync, 1000);
     console.info(`[로어북 매니저] v${VERSION} initialized`);
 }
 
