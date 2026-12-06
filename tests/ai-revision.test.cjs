@@ -28,7 +28,7 @@ function fixture() {
     });
     ui.source.addEventListener('input', () => calls.push(['input', ui.source.value]));
     vm.runInContext(code.slice(code.indexOf('function protectedTextRules()'), code.indexOf('function canTranslate()')) + '\n' + [
-        'splitReflectionDocument', 'validateRevisionEdits', 'reviseTextByInstruction', 'reviseSelectedText', 'buildRevisionPreview', 'setEntryBusy', 'runEntryRevision', 'runSourceRevision', 'runTranslationRevision',
+        'splitReflectionDocument', 'validateRevisionEdits', 'reviseTextByInstruction', 'assertNoRevisionContextEcho', 'reviseSelectedText', 'buildRevisionPreview', 'setEntryBusy', 'runEntryRevision', 'runSourceRevision', 'runTranslationRevision',
     ].map(fn).join('\n'), context);
     return { context, ui, calls, settings, request: value => { request = value; }, confirm: value => { confirm = value; }, switchBook: () => { book = 'B'; }, close: () => dom.window.close() };
 }
@@ -158,4 +158,98 @@ test('empty text, cancelled instructions and duplicate clicks do not send reques
         assert.equal(f.ui.source.value, 'hello'); assert.equal(f.ui.flags.revising, false);
         assert.equal(f.ui.root.classList.contains('slb-busy'), false); assert.equal(f.ui.status.textContent, 'API failed');
     } finally { f.close(); }
+});
+
+test('selected revision rejects added neighboring sentences despite whitespace, case or punctuation changes', () => {
+    const f = fixture();
+    try {
+        const before = 'He waited outside.\n그는 문을 열었다.\n';
+        const after = '\nShe stayed home.\n그녀는 차를 마셨다.';
+        for (const reply of ['He waited outside. He smiled.', 'HE\nWAITED OUTSIDE! He smiled.', '그는문을열었다! He smiled.', 'He smiled. She stayed home.', 'He smiled.\n그녀는 차를\n마셨다!', 'He smiled. He waited outside.']) {
+            assert.throws(() => f.context.assertNoRevisionContextEcho('He frowned.', reply, before, after), /주변 문장/);
+        }
+    } finally { f.close(); }
+});
+
+test('word selections cannot expand into the surrounding sentence or copied boundary phrases', async () => {
+    const f = fixture();
+    try {
+        for (const [before, selected, after, reply] of [
+            ['She has very ', 'blue', ' eyes.', 'She has very green eyes.'],
+            ['She has ', 'blue', ' eyes.', 'green eyes.'],
+            ['Her ', 'blue eyes', ' sparkled.', 'Her green eyes'],
+            ['In the morning, she said I live in ', 'Paris', '.', 'I live in London'],
+            ['그는 아주 ', '슬픈', ' 표정으로 돌아섰다.', '그는 아주 기쁜 표정으로 돌아섰다.'],
+        ]) assert.throws(() => f.context.assertNoRevisionContextEcho(selected, reply, before, after), /주변 문장/);
+    } finally { f.close(); }
+});
+
+test('legitimate expansion, existing repeated text and shared names are preserved without trimming', async () => {
+    const f = fixture();
+    try {
+        for (const [selected, reply, before, after] of [
+            ['sad', 'deeply disappointed by what had happened', 'She was ', ' today.'],
+            ['He smiled.', 'He smiled. Then he laughed.', 'He smiled.\n', '\nShe left.'],
+            ['He', 'Alexander', 'Alexander\n', ' smiled.'],
+            ['고개를 끄덕였다.', '고개를 끄덕였다. 그리고 조용히 웃었다.', '고개를 끄덕였다.\n', ''],
+            ['blue', 'green', 'She has very ', ' eyes.'],
+            ['good', 'smart', 'He makes ', ' art.'],
+        ]) f.context.assertNoRevisionContextEcho(selected, reply, before, after);
+        f.request(async () => '  deeply disappointed  ');
+        const text = 'She was sad today.', start = text.indexOf('sad');
+        const result = await f.context.reviseSelectedText(text, start, start + 3, 'expand', 'source');
+        assert.equal(result.text, 'She was   deeply disappointed   today.');
+        assert.equal(f.calls.filter(c => c[0] === 'request').length, 1);
+    } finally { f.close(); }
+});
+
+test('a detected echo retries once without context and only the clean result is saved', async () => {
+    const f = fixture();
+    try {
+        let requests = 0;
+        const start = f.ui.source.value.indexOf('26');
+        f.request(async prompt => {
+            requests++;
+            if (requests === 1) { assert.match(prompt, /Likes tea/); return '28. Likes tea.'; }
+            assert.doesNotMatch(prompt, /Likes tea/); assert.doesNotMatch(prompt, /READ-ONLY CONTEXT/);
+            assert.match(prompt, /previous attempt/); return '28';
+        });
+        await f.context.runSourceRevision(f.ui, { start, end: start + 2 });
+        assert.equal(requests, 2); assert.equal(f.ui.source.value, '# Profile\n{{char}} is 28.\nLikes tea.');
+        assert.equal(f.calls.filter(c => c[0] === 'input').length, 1);
+        assert.equal(f.ui.flags.revising, false);
+    } finally { f.close(); }
+});
+
+for (const kind of ['source', 'translation']) test(`${kind}: repeated echo never saves or schedules follow-up work`, async () => {
+    const f = fixture();
+    try {
+        f.settings.autoTranslateSource = f.settings.autoSyncToSource = true;
+        const field = f.ui[kind], original = field.value, start = original.indexOf('26');
+        f.request(async () => kind === 'source' ? '28. Likes tea.' : '28. 차를 좋아한다.');
+        await f.context.runEntryRevision(f.ui, kind, { start, end: start + 2 });
+        assert.equal(field.value, original);
+        assert.equal(f.calls.filter(c => c[0] === 'request').length, 2);
+        assert.equal(f.calls.some(c => ['input', 'saveTranslation', 'translate', 'reflect'].includes(c[0])), false);
+        assert.match(f.ui.status.textContent, /주변 문장/); assert.equal(f.ui.flags.revising, false);
+    } finally { f.close(); }
+});
+
+test('retry failure and edits during retry leave the current field untouched', async () => {
+    for (const fail of [false, true]) {
+        const f = fixture();
+        try {
+            let requests = 0;
+            const original = f.ui.source.value, start = original.indexOf('26');
+            f.request(async () => {
+                if (++requests === 1) return '28. Likes tea.';
+                if (fail) throw new Error('retry failed');
+                f.ui.source.value = 'new manual edit'; return '28';
+            });
+            await f.context.runSourceRevision(f.ui, { start, end: start + 2 });
+            assert.equal(f.ui.source.value, fail ? original : 'new manual edit');
+            assert.equal(f.calls.some(c => c[0] === 'input'), false);
+            assert.equal(f.ui.flags.revising, false);
+        } finally { f.close(); }
+    }
 });

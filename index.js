@@ -16,7 +16,7 @@ import { createLorebookBulkEditor } from './bulk-edit.js';
 import { compactNativeSort, enableNativeEntryDrag } from './native-controls.js';
 
 const EXTENSION_NAME = 'simple-lorebook';
-const VERSION = '1.4.90';
+const VERSION = '1.4.91';
 const entryBulkEditor = createLorebookBulkEditor({
     getBook: currentBookName,
     getRows: renderedEntries,
@@ -2007,6 +2007,83 @@ async function reflectTranslationChangesInSource(
     throw new Error('원문 부분 반영에 실패했습니다.');
 }
 
+function assertNoRevisionContextEcho(selected, replacement, contextBefore, contextAfter) {
+    // Compare text only; keep the original response byte-for-byte when it passes.
+    // Ignoring spacing/punctuation also catches a copied sentence with a new line
+    // break, different quotes or a different final punctuation mark.
+    const normalize = value => String(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+    const original = normalize(selected);
+    const revised = normalize(replacement);
+    const count = (text, needle) => {
+        let total = 0;
+        for (let offset = 0; needle && (offset = text.indexOf(needle, offset)) >= 0; offset += needle.length) total++;
+        return total;
+    };
+    const isCjk = value => /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value);
+    const isSubstantial = (normalized, raw = '') => normalized.length >= 4
+        && (isCjk(normalized) || (raw.match(/[\p{L}\p{M}\p{N}]+/gu) || []).length >= 2);
+    const fail = () => {
+        const error = new Error('AI가 선택 영역 밖의 주변 문장을 함께 반환하여 적용하지 않았습니다. 선택 범위를 확인하고 다시 시도해주세요.');
+        error.code = 'SLB_REVISION_CONTEXT_ECHO';
+        throw error;
+    };
+    const candidates = new Set();
+    for (const context of [contextBefore, contextAfter]) {
+        for (const unit of context.split(/[\r\n.!?。！？]+/u)) {
+            const normalized = normalize(unit);
+            if (isSubstantial(normalized, unit)) candidates.add(normalized);
+        }
+    }
+    // A word/phrase selection can make the neighboring context an incomplete
+    // sentence. Check copied text touching either side of the replacement too.
+    const before = normalize(contextBefore);
+    const after = normalize(contextAfter);
+    for (let size = Math.min(before.length, revised.length); size >= 4; size--) {
+        const overlap = before.slice(-size);
+        if (revised.startsWith(overlap) && isCjk(overlap)) {
+            candidates.add(overlap);
+            break;
+        }
+    }
+    for (let size = Math.min(after.length, revised.length); size >= 4; size--) {
+        const overlap = after.slice(0, size);
+        if (revised.endsWith(overlap) && isCjk(overlap)) {
+            candidates.add(overlap);
+            break;
+        }
+    }
+    // For space-delimited languages, use whole phrases rather than matching
+    // a single shared name (e.g. Alexander) or a piece of another word.
+    for (const [context, leading] of [[contextBefore, true], [contextAfter, false]]) {
+        const words = context.match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+        for (let size = 2; size <= words.length; size++) {
+            const phrase = (leading ? words.slice(-size) : words.slice(0, size)).join(' ');
+            const normalized = normalize(phrase);
+            if (isSubstantial(normalized, phrase) && (leading ? revised.startsWith(normalized) : revised.endsWith(normalized))) {
+                candidates.add(normalized);
+            }
+        }
+    }
+    // Catch a single adjacent word too (blue -> green eyes, followed by eyes).
+    // Only use the same sentence fragment, so a name on the preceding line is
+    // still allowed as a replacement for a pronoun in the selected sentence.
+    for (const [context, leading] of [[contextBefore, true], [contextAfter, false]]) {
+        const fragment = leading ? context.match(/[^\r\n.!?。！？]+$/u)?.[0]
+            : context.match(/^[^\r\n.!?。！？]+/u)?.[0];
+        const words = fragment?.match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+        if (!words.length) continue;
+        const word = normalize(leading ? words[words.length - 1] : words[0]);
+        const replyWords = String(replacement).match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+        const edgeWord = normalize(leading ? (replyWords[0] || '') : (replyWords[replyWords.length - 1] || ''));
+        if (word.length >= 3 && edgeWord === word) candidates.add(word);
+    }
+    for (const candidate of candidates) {
+        // Text already present inside the selection is legitimate. Reject only
+        // extra copies, not an unchanged quotation or a shared character name.
+        if (count(revised, candidate) > count(original, candidate)) fail();
+    }
+}
+
 async function reviseSelectedText(text, selectionStart, selectionEnd, instruction, kind) {
     const start = Math.max(0, Math.min(text.length, Number(selectionStart) || 0));
     const end = Math.max(start, Math.min(text.length, Number(selectionEnd) || 0));
@@ -2015,33 +2092,34 @@ async function reviseSelectedText(text, selectionStart, selectionEnd, instructio
 
     const contextBefore = text.slice(Math.max(0, start - 1200), start);
     const contextAfter = text.slice(end, Math.min(text.length, end + 1200));
-    const prompt = [
-        `Revise ONLY the EXACT SELECTED SPAN of this lorebook ${kind} according to the user's instruction.`,
-        'The selection may be only a word or phrase within a sentence. Make the replacement fit its neighboring context.',
-        'The neighboring context is read-only. Never return, rewrite, summarize, or duplicate it.',
-        'Return only the replacement text for the selected span, without any surrounding context.',
-        protectedTextRules(),
-        '',
-        '=== USER INSTRUCTION ===',
-        instruction,
-        '',
-        '=== READ-ONLY CONTEXT BEFORE ===',
-        contextBefore || '(none)',
-        '',
-        `=== EXACT SELECTED ${kind.toUpperCase()} TEXT ===`,
-        selected,
-        '',
-        '=== READ-ONLY CONTEXT AFTER ===',
-        contextAfter || '(none)',
-    ].join('\n');
-    const replacement = await requestWithProfile(prompt);
-    const revisedText = text.slice(0, start) + replacement + text.slice(end);
-    assertProtectedStructurePreserved(text, revisedText);
-    return {
-        text: revisedText,
-        start,
-        end: start + replacement.length,
-    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const prompt = [
+            `Revise ONLY the EXACT SELECTED SPAN of this lorebook ${kind} according to the user's instruction.`,
+            'The selection may be only a word or phrase within a sentence. Return only its replacement, never the whole surrounding sentence.',
+            'The neighboring context is read-only. Never return, rewrite, summarize, or duplicate it.',
+            'Return only the replacement text for the selected span, without any surrounding context.',
+            protectedTextRules(),
+            '', '=== USER INSTRUCTION ===', instruction,
+            '', `=== EXACT SELECTED ${kind.toUpperCase()} TEXT ===`, selected,
+            ...(attempt === 0 ? [
+                '', '=== READ-ONLY CONTEXT BEFORE ===', contextBefore || '(none)',
+                '', '=== READ-ONLY CONTEXT AFTER ===', contextAfter || '(none)',
+            ] : [
+                '', 'The previous attempt included text from outside the selected span and was rejected.',
+                'Neighboring context is deliberately omitted on this retry. Edit only the selected text above; do not invent surrounding sentences.',
+            ]),
+        ].join('\n');
+        const replacement = await requestWithProfile(prompt);
+        try {
+            assertNoRevisionContextEcho(selected, replacement, contextBefore, contextAfter);
+        } catch (error) {
+            if (attempt === 0 && error.code === 'SLB_REVISION_CONTEXT_ECHO') continue;
+            throw error;
+        }
+        const revisedText = text.slice(0, start) + replacement + text.slice(end);
+        assertProtectedStructurePreserved(text, revisedText);
+        return { text: revisedText, start, end: start + replacement.length };
+    }
 }
 
 function validateRevisionEdits(text, response) {
