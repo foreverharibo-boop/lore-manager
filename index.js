@@ -16,7 +16,7 @@ import { createLorebookBulkEditor } from './bulk-edit.js';
 import { compactNativeSort, enableNativeEntryDrag } from './native-controls.js';
 
 const EXTENSION_NAME = 'simple-lorebook';
-const VERSION = '1.4.86';
+const VERSION = '1.4.87';
 const entryBulkEditor = createLorebookBulkEditor({
     getBook: currentBookName,
     getRows: renderedEntries,
@@ -3080,67 +3080,83 @@ function createAIBar() {
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content" style="display: none;">
-                <div class="slb-ai-title">
-                    <span><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> 번역 · AI 도구</span>
-                    <span class="slb-ai-badge">메인 연결과 독립</span>
-                </div>
-                <div class="slb-ai-fields">
-                    <label class="slb-field slb-provider-field"><small>번역 방식</small><select id="slb-provider" class="text_pole">
-                        <option value="profile">AI 전용 연결 프로필</option>
-                        <option value="google">구글 번역 (무료)</option>
+                <section class="slb-settings-section" aria-labelledby="slb-connection-heading">
+                    <div class="slb-settings-heading">
+                        <h4 id="slb-connection-heading"><i class="fa-solid fa-plug" aria-hidden="true"></i> 연결 설정</h4>
+                        <span class="slb-ai-badge">메인 연결과 독립</span>
+                    </div>
+                    <div class="slb-ai-fields">
+                        <label class="slb-field slb-provider-field"><small>번역 방식</small><select id="slb-provider" class="text_pole">
+                            <option value="profile">AI 전용 연결 프로필</option>
+                            <option value="google">구글 번역 (무료)</option>
+                        </select></label>
+                        <label class="slb-field slb-profile-field"><small>AI 전용 연결 프로필</small><select id="slb-profile" class="text_pole"></select></label>
+                        <label class="slb-field slb-output-tokens-field"><small>AI 출력 토큰</small><input id="slb-output-tokens" class="text_pole" type="number" min="512" max="65536" step="512" inputmode="numeric"></label>
+                        <button type="button" id="slb-test-profile" class="menu_button"><i class="fa-solid fa-plug-circle-check" aria-hidden="true"></i> 연결 테스트</button>
+                    </div>
+                    <small id="slb-ai-status" role="status">확장 탭에서 번역 방식을 설정해주세요.</small>
+                    <details class="slb-settings-help">
+                        <summary>연결·토큰 안내</summary>
+                        <div><p>AI 수정·키워드 추천은 전용 프로필을 사용합니다. 구글 번역 모드의 원문 반영은 무료 구글 번역을 사용합니다.</p><p>AI 출력 토큰은 AI 번역·AI 수정·번역본의 원문 반영에 적용됩니다.</p></div>
+                    </details>
+                </section>
+                <section class="slb-settings-section" aria-labelledby="slb-translation-heading">
+                    <div class="slb-settings-heading"><h4 id="slb-translation-heading"><i class="fa-solid fa-language" aria-hidden="true"></i> 번역 설정</h4></div>
+                    <fieldset class="slb-translation-targets">
+                        <legend>번역할 항목</legend>
+                        <div class="slb-mobile-display-options">
+                            <label><input type="checkbox" id="slb-translate-content"> 본문</label>
+                            <label><input type="checkbox" id="slb-translate-title"> 제목</label>
+                            <label><input type="checkbox" id="slb-translate-keywords"> 호출 키워드</label>
+                        </div>
+                    </fieldset>
+                    <div class="slb-mobile-display-options slb-translation-display-options">
+                        <label><input type="checkbox" id="slb-hide-translated-source"> 번역본이 있을 때 원문 숨기기</label>
+                    </div>
+                    <label class="slb-field slb-prompt-field"><small>추가 지시문 <span class="slb-settings-hint">AI 번역 전용</span></small>
+                        <textarea id="slb-translate-prompt" class="text_pole" rows="3" placeholder="예: 대사는 반말로, 지문은 건조한 문어체로 번역해주세요."></textarea>
+                    </label>
+                    <details class="slb-settings-help">
+                        <summary>번역 설정 자세히</summary>
+                        <div><p>선택한 항목은 기존 번역 버튼과 자동·일괄 번역에 적용됩니다. 제목·키워드 번역본은 직접 수정할 수 있으며, 실제 제목과 호출 키워드는 바뀌지 않습니다.</p><p>번역 언어는 각 항목의 원문 EN/KO · 번역 KO/EN 배지를 따릅니다. 배지를 누르면 방향이 바뀝니다.</p><p>추가 지시문에는 문체·존칭·용어 같은 요구사항을 적어주세요. 구글 번역에는 적용되지 않습니다.</p></div>
+                    </details>
+                </section>
+                <section class="slb-settings-section" aria-labelledby="slb-display-heading">
+                    <div class="slb-settings-heading"><h4 id="slb-display-heading"><i class="fa-solid fa-display" aria-hidden="true"></i> 화면 표시</h4></div>
+                    <label class="slb-field slb-options-location-field"><small>자동 번역 옵션 표시 위치</small><select id="slb-options-location" class="text_pole">
+                        <option value="lorebook">로어북 상단</option>
+                        <option value="extension">확장 탭</option>
                     </select></label>
-                    <label class="slb-field slb-profile-field"><small>AI 전용 연결 프로필</small><select id="slb-profile" class="text_pole"></select></label>
-                    <label class="slb-field slb-output-tokens-field" title="AI 번역·AI 수정·번역본의 원문 반영에 적용됩니다."><small>AI 출력 토큰</small><input id="slb-output-tokens" class="text_pole" type="number" min="512" max="65536" step="512" inputmode="numeric"></label>
-                    <button type="button" id="slb-test-profile" class="menu_button"><i class="fa-solid fa-plug-circle-check"></i> 연결 테스트</button>
-                </div>
-                <fieldset class="slb-translation-targets">
-                    <legend>번역할 항목</legend>
-                    <div class="slb-mobile-display-options">
-                        <label><input type="checkbox" id="slb-translate-content"> 본문</label>
-                        <label><input type="checkbox" id="slb-translate-title"> 제목</label>
-                        <label><input type="checkbox" id="slb-translate-keywords"> 호출 키워드</label>
+                    <div id="slb-quick-options-host"></div>
+                    <div class="slb-mobile-display-settings">
+                        <small class="slb-mobile-display-title">모바일에서 표시할 정보</small>
+                        <div class="slb-mobile-display-options">
+                            <label><input type="checkbox" id="slb-show-mobile-entry-state"> 제목 옆 주입 방식 (Strategy)</label>
+                            <label><input type="checkbox" id="slb-show-mobile-token-summary"> 토큰 통계</label>
+                            <label><input type="checkbox" id="slb-show-mobile-entry-filters"> 항목 필터</label>
+                        </div>
                     </div>
-                    <small>기존 번역 버튼과 자동·일괄 번역에 적용됩니다. 제목·키워드 번역본은 직접 수정할 수 있으며, 실제 제목과 호출 키워드는 바뀌지 않습니다.</small>
-                </fieldset>
-                <div class="slb-mobile-display-options slb-translation-display-options">
-                    <label><input type="checkbox" id="slb-hide-translated-source"> 번역본이 있을 때 원문 숨기기</label>
-                </div>
-                <label class="slb-field slb-prompt-field"><small>번역 추가 지시문 · AI 프로필 모드에서만 적용</small>
-                    <textarea id="slb-translate-prompt" class="text_pole" rows="3" placeholder="번역 언어는 각 항목의 원문 EN/KO · 번역 KO/EN 배지를 따릅니다. 문체·존칭·용어 같은 추가 요구사항만 적어주세요. 예) 대사는 반말로, 지문은 건조한 문어체로. (구글 번역에는 적용되지 않습니다)"></textarea>
-                    <span class="slb-prompt-meta">
-                        <small class="slb-ai-note">항목의 EN/KO 배지를 누르면 방향이 바뀝니다. AI 수정·키워드 추천은 전용 프로필을 사용하며, 구글 번역 모드의 원문 반영은 무료 구글 번역을 사용합니다.</small>
-                        <small id="slb-ai-status">확장 탭에서 번역 방식을 설정해주세요.</small>
-                    </span>
-                </label>
-                <label class="slb-field slb-options-location-field"><small>자동 번역 옵션 표시 위치</small><select id="slb-options-location" class="text_pole">
-                    <option value="lorebook">로어북 상단</option>
-                    <option value="extension">확장 탭</option>
-                </select></label>
-                <div id="slb-quick-options-host"></div>
-                <div class="slb-mobile-display-settings">
-                    <small class="slb-mobile-display-title">모바일 로어북 표시</small>
-                    <div class="slb-mobile-display-options">
-                        <label><input type="checkbox" id="slb-show-mobile-entry-state"> Strategy(주입 방식) 제목 옆 표시</label>
-                        <label><input type="checkbox" id="slb-show-mobile-token-summary"> 토큰 통계 표시</label>
-                        <label><input type="checkbox" id="slb-show-mobile-entry-filters"> 항목 필터 표시</label>
-                    </div>
-                    <small class="slb-mobile-display-note">이 세 설정은 모바일 화면에만 적용됩니다.</small>
-                </div>
-                <fieldset class="slb-manager-mode-settings">
-                    <legend>로어북 매니저 방식</legend>
-                    <div class="slb-manager-mode-options">
-                        <label class="slb-manager-mode-choice">
-                            <input type="radio" name="slb-manager-mode" value="standard">
-                            <span>기존 로어북 매니저</span>
-                        </label>
-                        <label class="slb-manager-mode-choice">
-                            <input type="radio" name="slb-manager-mode" value="foldy">
-                            <span>폴디 연동 로어북 매니저</span>
-                        </label>
-                    </div>
-                    <small id="slb-manager-mode-status">기존 모드는 Foldy와 분리된 순수 로어북 매니저입니다.</small>
-                    <small>두 모드는 독립적으로 동작합니다. Foldy 감지·렌더·대기는 폴디 연동 모드를 직접 선택했을 때만 시작됩니다.</small>
-                </fieldset>
+                </section>
+                <section class="slb-settings-section" aria-labelledby="slb-mode-heading">
+                    <div class="slb-settings-heading"><h4 id="slb-mode-heading"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> 매니저 방식</h4></div>
+                    <fieldset class="slb-manager-mode-settings" aria-labelledby="slb-mode-heading">
+                        <div class="slb-manager-mode-options">
+                            <label class="slb-manager-mode-choice">
+                                <input type="radio" name="slb-manager-mode" value="standard">
+                                <span>기본 모드</span>
+                            </label>
+                            <label class="slb-manager-mode-choice">
+                                <input type="radio" name="slb-manager-mode" value="foldy">
+                                <span>Foldy 연동</span>
+                            </label>
+                        </div>
+                        <small id="slb-manager-mode-status" role="status">기존 모드는 Foldy와 분리된 순수 로어북 매니저입니다.</small>
+                    </fieldset>
+                    <details class="slb-settings-help">
+                        <summary>모드 차이 자세히</summary>
+                        <div><p>기본 모드는 Foldy와 분리된 기존 로어북 매니저입니다. Foldy 연동 모드는 Foldy 원본 폴더 기능과 화면에 로어북 매니저를 연결합니다.</p><p>두 모드는 독립적으로 동작합니다. Foldy 감지·렌더·대기는 연동 모드를 직접 선택했을 때만 시작됩니다.</p></div>
+                    </details>
+                </section>
                 <details class="slb-backup-settings">
                     <summary><span><i class="fa-solid fa-box-archive" aria-hidden="true"></i> 로어북 백업</span><small id="slb-backup-count">0개</small></summary>
                     <div class="slb-backup-body">

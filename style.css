@@ -4903,3 +4903,204 @@
         margin-top: 22px !important;
     }
 }
+
+/* v1.4.87 — grouped extension settings; all rules stay inside this panel. */
+#slb-ai-tools {
+    --slb-border: var(--SmartThemeBorderColor, rgba(127, 127, 127, 0.35));
+    --slb-text: var(--SmartThemeBodyColor, inherit);
+    --slb-accent: var(--SmartThemeQuoteColor, currentColor);
+    container-type: inline-size;
+}
+
+#slb-ai-tools .inline-drawer-content {
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+}
+
+#slb-ai-tools .slb-settings-section {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin: 0 0 12px;
+    padding: 14px;
+    border: 1px solid var(--slb-border);
+    border-radius: 12px;
+    background: transparent;
+    line-height: 1.45;
+}
+
+#slb-ai-tools .slb-settings-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+
+#slb-ai-tools .slb-settings-heading h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 1em;
+    font-weight: 650;
+    color: inherit;
+}
+
+#slb-ai-tools .slb-settings-section .slb-field {
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin: 0 !important;
+}
+
+#slb-ai-tools .slb-settings-section .text_pole {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0 !important;
+}
+
+#slb-ai-tools .slb-settings-section :is(select.text_pole, input.text_pole) {
+    min-height: 38px;
+}
+
+#slb-ai-tools .slb-settings-section .slb-ai-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'provider provider' 'profile profile' 'tokens test';
+    align-items: end;
+    gap: 12px;
+}
+
+#slb-ai-tools .slb-settings-section .slb-provider-field { grid-area: provider; }
+#slb-ai-tools .slb-settings-section .slb-profile-field { grid-area: profile; }
+#slb-ai-tools .slb-settings-section .slb-output-tokens-field { grid-area: tokens; }
+
+#slb-ai-tools .slb-settings-section #slb-test-profile {
+    grid-area: test;
+    box-sizing: border-box;
+    width: 100% !important;
+    inline-size: 100% !important;
+    min-width: 0 !important;
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+    min-height: 38px;
+    margin: 0;
+    padding: 6px 8px !important;
+    gap: 6px;
+    font-size: .9em;
+}
+
+#slb-ai-tools .slb-settings-section #slb-ai-status {
+    min-width: 0;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+#slb-ai-tools .slb-settings-section .slb-translation-targets {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+#slb-ai-tools .slb-translation-targets legend {
+    margin: 0 0 6px;
+    padding: 0;
+    font-size: .9em;
+    opacity: .8;
+}
+
+#slb-ai-tools .slb-settings-section .slb-mobile-display-options {
+    gap: 6px 18px;
+    margin: 0;
+}
+
+#slb-ai-tools .slb-settings-section .slb-mobile-display-options > label {
+    gap: 8px;
+    min-height: 32px;
+    white-space: normal;
+    line-height: 1.45;
+    cursor: pointer;
+}
+
+#slb-ai-tools .slb-settings-hint {
+    margin-inline-start: 6px;
+    font-size: .9em;
+    opacity: .75;
+}
+
+#slb-ai-tools .slb-settings-section .slb-mobile-display-settings {
+    gap: 6px;
+    margin: 0;
+    padding: 12px 0 0;
+}
+
+#slb-ai-tools .slb-mobile-display-settings .slb-mobile-display-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 4px;
+}
+
+#slb-ai-tools .slb-settings-help {
+    min-width: 0;
+    border-top: 1px solid var(--slb-border);
+    padding-top: 8px;
+    font-size: .88em;
+}
+
+#slb-ai-tools .slb-settings-help > summary {
+    display: list-item;
+    width: fit-content;
+    max-width: 100%;
+    padding: 4px 0;
+    cursor: pointer;
+    color: inherit;
+}
+
+#slb-ai-tools .slb-settings-help > div {
+    padding-top: 4px;
+    opacity: .8;
+    overflow-wrap: anywhere;
+}
+
+#slb-ai-tools .slb-settings-help p { margin: 0 0 8px; }
+#slb-ai-tools .slb-settings-help p:last-child { margin-bottom: 0; }
+
+#slb-ai-tools .slb-settings-section .slb-manager-mode-settings {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+#slb-ai-tools .slb-manager-mode-choice > span {
+    font-size: .95em;
+    line-height: 1.4;
+    white-space: normal;
+}
+
+#slb-ai-tools .slb-manager-mode-choice:focus-within,
+#slb-ai-tools .slb-settings-help > summary:focus-visible {
+    outline: 2px solid var(--slb-accent);
+    outline-offset: 2px;
+}
+
+@container (max-width: 320px) {
+    #slb-ai-tools .slb-settings-section { padding: 10px; }
+    #slb-ai-tools .slb-settings-section .slb-ai-fields {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: 'provider' 'profile' 'tokens' 'test';
+    }
+    #slb-ai-tools .slb-manager-mode-options { grid-template-columns: minmax(0, 1fr); }
+}
