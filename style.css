@@ -5193,3 +5193,10 @@
     border-radius: 6px;
 }
 .slb-revision-preview .slb-revision-note { font-size: .9em; }
+
+.slb-revision-preview .slb-revision-replacement {
+    color: inherit;
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #b59dce) 25%, transparent);
+    text-decoration: underline;
+    text-decoration-style: dotted;
+}

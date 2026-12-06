@@ -160,7 +160,7 @@ test('empty text, cancelled instructions and duplicate clicks do not send reques
     } finally { f.close(); }
 });
 
-test('selected revision rejects added neighboring sentences despite whitespace, case or punctuation changes', () => {
+test('selected revision detects added neighboring sentences despite whitespace, case or punctuation changes', () => {
     const f = fixture();
     try {
         const before = 'He waited outside.\n그는 문을 열었다.\n';
@@ -171,7 +171,7 @@ test('selected revision rejects added neighboring sentences despite whitespace, 
     } finally { f.close(); }
 });
 
-test('word selections cannot expand into the surrounding sentence or copied boundary phrases', async () => {
+test('word selections detect expansion into the surrounding sentence or copied boundary phrases', async () => {
     const f = fixture();
     try {
         for (const [before, selected, after, reply] of [
@@ -203,53 +203,99 @@ test('legitimate expansion, existing repeated text and shared names are preserve
     } finally { f.close(); }
 });
 
-test('a detected echo retries once without context and only the clean result is saved', async () => {
-    const f = fixture();
-    try {
-        let requests = 0;
-        const start = f.ui.source.value.indexOf('26');
-        f.request(async prompt => {
-            requests++;
-            if (requests === 1) { assert.match(prompt, /Likes tea/); return '28. Likes tea.'; }
-            assert.doesNotMatch(prompt, /Likes tea/); assert.doesNotMatch(prompt, /READ-ONLY CONTEXT/);
-            assert.match(prompt, /previous attempt/); return '28';
-        });
-        await f.context.runSourceRevision(f.ui, { start, end: start + 2 });
-        assert.equal(requests, 2); assert.equal(f.ui.source.value, '# Profile\n{{char}} is 28.\nLikes tea.');
-        assert.equal(f.calls.filter(c => c[0] === 'input').length, 1);
-        assert.equal(f.ui.flags.revising, false);
-    } finally { f.close(); }
-});
-
-for (const kind of ['source', 'translation']) test(`${kind}: repeated echo never saves or schedules follow-up work`, async () => {
+for (const kind of ['source', 'translation']) test(`${kind}: suspected echo prompts once and only explicit approval saves the exact response`, async () => {
     const f = fixture();
     try {
         f.settings.autoTranslateSource = f.settings.autoSyncToSource = true;
         const field = f.ui[kind], original = field.value, start = original.indexOf('26');
-        f.request(async () => kind === 'source' ? '28. Likes tea.' : '28. 차를 좋아한다.');
+        const reply = kind === 'source' ? '28. Likes tea.' : '28. 차를 좋아한다.';
+        f.request(async () => reply);
+        f.confirm(async (title, html, options) => {
+            assert.match(title, /중복/); assert.match(html, /정상적인 수정일 수도/);
+            assert.match(html, /적용 후 주변 문장/); assert.match(html, /slb-revision-replacement/);
+            assert.equal(options.defaultResult, null);
+            assert.equal(field.value, original);
+            assert.equal(f.calls.some(c => ['input', 'saveTranslation', 'translate', 'reflect'].includes(c[0])), false);
+            return 1;
+        });
         await f.context.runEntryRevision(f.ui, kind, { start, end: start + 2 });
-        assert.equal(field.value, original);
-        assert.equal(f.calls.filter(c => c[0] === 'request').length, 2);
-        assert.equal(f.calls.some(c => ['input', 'saveTranslation', 'translate', 'reflect'].includes(c[0])), false);
-        assert.match(f.ui.status.textContent, /주변 문장/); assert.equal(f.ui.flags.revising, false);
+        assert.equal(field.value, original.slice(0, start) + reply + original.slice(start + 2));
+        assert.equal(f.calls.filter(c => c[0] === 'request').length, 1, 'no automatic regeneration');
+        assert.equal(f.calls.filter(c => c[0] === 'preview').length, 1);
+        assert.equal(f.calls.filter(c => c[0] === (kind === 'source' ? 'input' : 'saveTranslation')).length, 1);
+        assert.equal(f.calls.filter(c => c[0] === (kind === 'source' ? 'translate' : 'reflect')).length, 1);
+        assert.equal(f.ui.flags.revising, false);
     } finally { f.close(); }
 });
 
-test('retry failure and edits during retry leave the current field untouched', async () => {
-    for (const fail of [false, true]) {
+for (const kind of ['source', 'translation']) test(`${kind}: cancelling or dismissing a suspected-echo preview preserves both fields and schedules nothing`, async () => {
+    for (const answer of [0, null, undefined]) {
         const f = fixture();
         try {
-            let requests = 0;
-            const original = f.ui.source.value, start = original.indexOf('26');
-            f.request(async () => {
-                if (++requests === 1) return '28. Likes tea.';
-                if (fail) throw new Error('retry failed');
-                f.ui.source.value = 'new manual edit'; return '28';
-            });
-            await f.context.runSourceRevision(f.ui, { start, end: start + 2 });
-            assert.equal(f.ui.source.value, fail ? original : 'new manual edit');
-            assert.equal(f.calls.some(c => c[0] === 'input'), false);
+            f.settings.autoTranslateSource = f.settings.autoSyncToSource = true;
+            const original = [f.ui.source.value, f.ui.translation.value];
+            const start = f.ui[kind].value.indexOf('26');
+            f.request(async () => kind === 'source' ? '28. Likes tea.' : '28. 차를 좋아한다.');
+            f.confirm(async () => answer);
+            await f.context.runEntryRevision(f.ui, kind, { start, end: start + 2 });
+            assert.deepEqual([f.ui.source.value, f.ui.translation.value], original);
+            assert.equal(f.calls.filter(c => c[0] === 'request').length, 1);
+            assert.equal(f.calls.some(c => ['input', 'saveTranslation', 'translate', 'reflect'].includes(c[0])), false);
+            assert.equal(f.ui.flags.revising, false); assert.equal(f.ui.root.classList.contains('slb-busy'), false);
+        } finally { f.close(); }
+    }
+});
+
+for (const kind of ['source', 'translation']) test(`${kind}: an approved echo cannot overwrite edits or a different book/editor/language while previewing`, async () => {
+    for (const mutate of [f => { f.ui.source.value = 'new source'; }, f => { f.ui.translation.value = 'new translation'; }, f => { f.ui.flags.deleted = true; }, f => f.ui.root.remove(), f => f.switchBook(), f => { f.ui.translationLanguage = 'en'; }]) {
+        const f = fixture();
+        try {
+            const start = f.ui[kind].value.indexOf('26');
+            f.request(async () => kind === 'source' ? '28. Likes tea.' : '28. 차를 좋아한다.');
+            f.confirm(async () => { mutate(f); return 1; });
+            await f.context.runEntryRevision(f.ui, kind, { start, end: start + 2 });
+            assert.equal(f.calls.filter(c => c[0] === 'preview').length, 1);
+            assert.equal(f.calls.some(c => ['input', 'saveTranslation', 'translate', 'reflect'].includes(c[0])), false);
             assert.equal(f.ui.flags.revising, false);
         } finally { f.close(); }
     }
+});
+
+test('a stale suspected-echo response does not even open the preview', async () => {
+    const f = fixture();
+    try {
+        const start = f.ui.source.value.indexOf('26');
+        f.request(async () => { f.ui.source.value = 'new manual edit'; return '28. Likes tea.'; });
+        await f.context.runSourceRevision(f.ui, { start, end: start + 2 });
+        assert.equal(f.ui.source.value, 'new manual edit');
+        assert.equal(f.calls.some(c => c[0] === 'preview' || c[0] === 'input'), false);
+        assert.equal(f.ui.flags.revising, false);
+    } finally { f.close(); }
+});
+
+test('surrounding-context preview renders markup as text and marks only the exact replacement', () => {
+    const f = fixture();
+    try {
+        const replacement = '<img src=x onerror=alert(1)>';
+        const preview = f.context.buildRevisionPreview({ contextEchoSuspected: true,
+            contextBefore: '<script>before</script>', contextAfter: '<svg onload=alert(1)>',
+            changes: [{ before: 'selected', after: replacement }],
+        }, '번역문', '');
+        assert.equal(preview.querySelector('img, script, svg'), null);
+        const mark = preview.querySelector('mark');
+        assert.equal(mark.textContent, replacement);
+        assert.equal(mark.parentElement.textContent, '<script>before</script>' + replacement + '<svg onload=alert(1)>');
+    } finally { f.close(); }
+});
+
+test('tag and macro protection still prevents corrupted selected revisions', async () => {
+    const f = fixture();
+    try {
+        const start = f.ui.source.value.indexOf('{{char}}');
+        f.request(async () => 'Alice');
+        await f.context.runSourceRevision(f.ui, { start, end: start + '{{char}}'.length });
+        assert.match(f.ui.source.value, /\{\{char\}\}/);
+        assert.equal(f.calls.some(c => c[0] === 'input' || c[0] === 'preview'), false);
+        assert.equal(f.ui.flags.revising, false);
+    } finally { f.close(); }
 });

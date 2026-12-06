@@ -16,7 +16,7 @@ import { createLorebookBulkEditor } from './bulk-edit.js';
 import { compactNativeSort, enableNativeEntryDrag } from './native-controls.js';
 
 const EXTENSION_NAME = 'simple-lorebook';
-const VERSION = '1.4.91';
+const VERSION = '1.4.92';
 const entryBulkEditor = createLorebookBulkEditor({
     getBook: currentBookName,
     getRows: renderedEntries,
@@ -2023,7 +2023,7 @@ function assertNoRevisionContextEcho(selected, replacement, contextBefore, conte
     const isSubstantial = (normalized, raw = '') => normalized.length >= 4
         && (isCjk(normalized) || (raw.match(/[\p{L}\p{M}\p{N}]+/gu) || []).length >= 2);
     const fail = () => {
-        const error = new Error('AI가 선택 영역 밖의 주변 문장을 함께 반환하여 적용하지 않았습니다. 선택 범위를 확인하고 다시 시도해주세요.');
+        const error = new Error('AI 수정 결과에 선택 영역 밖의 주변 문장이 포함된 것으로 의심됩니다.');
         error.code = 'SLB_REVISION_CONTEXT_ECHO';
         throw error;
     };
@@ -2092,34 +2092,32 @@ async function reviseSelectedText(text, selectionStart, selectionEnd, instructio
 
     const contextBefore = text.slice(Math.max(0, start - 1200), start);
     const contextAfter = text.slice(end, Math.min(text.length, end + 1200));
-    for (let attempt = 0; attempt < 2; attempt++) {
-        const prompt = [
-            `Revise ONLY the EXACT SELECTED SPAN of this lorebook ${kind} according to the user's instruction.`,
-            'The selection may be only a word or phrase within a sentence. Return only its replacement, never the whole surrounding sentence.',
-            'The neighboring context is read-only. Never return, rewrite, summarize, or duplicate it.',
-            'Return only the replacement text for the selected span, without any surrounding context.',
-            protectedTextRules(),
-            '', '=== USER INSTRUCTION ===', instruction,
-            '', `=== EXACT SELECTED ${kind.toUpperCase()} TEXT ===`, selected,
-            ...(attempt === 0 ? [
-                '', '=== READ-ONLY CONTEXT BEFORE ===', contextBefore || '(none)',
-                '', '=== READ-ONLY CONTEXT AFTER ===', contextAfter || '(none)',
-            ] : [
-                '', 'The previous attempt included text from outside the selected span and was rejected.',
-                'Neighboring context is deliberately omitted on this retry. Edit only the selected text above; do not invent surrounding sentences.',
-            ]),
-        ].join('\n');
-        const replacement = await requestWithProfile(prompt);
-        try {
-            assertNoRevisionContextEcho(selected, replacement, contextBefore, contextAfter);
-        } catch (error) {
-            if (attempt === 0 && error.code === 'SLB_REVISION_CONTEXT_ECHO') continue;
-            throw error;
-        }
-        const revisedText = text.slice(0, start) + replacement + text.slice(end);
-        assertProtectedStructurePreserved(text, revisedText);
-        return { text: revisedText, start, end: start + replacement.length };
+    const prompt = [
+        `Revise ONLY the EXACT SELECTED SPAN of this lorebook ${kind} according to the user's instruction.`,
+        'The selection may be only a word or phrase within a sentence. Return only its replacement, never the whole surrounding sentence.',
+        'The neighboring context is read-only. Never return, rewrite, summarize, or duplicate it.',
+        'Return only the replacement text for the selected span, without any surrounding context.',
+        protectedTextRules(),
+        '', '=== USER INSTRUCTION ===', instruction,
+        '', `=== EXACT SELECTED ${kind.toUpperCase()} TEXT ===`, selected,
+        '', '=== READ-ONLY CONTEXT BEFORE ===', contextBefore || '(none)',
+        '', '=== READ-ONLY CONTEXT AFTER ===', contextAfter || '(none)',
+    ].join('\n');
+    const replacement = await requestWithProfile(prompt);
+    let contextEchoSuspected = false;
+    try {
+        assertNoRevisionContextEcho(selected, replacement, contextBefore, contextAfter);
+    } catch (error) {
+        if (error.code !== 'SLB_REVISION_CONTEXT_ECHO') throw error;
+        contextEchoSuspected = true;
     }
+    const revisedText = text.slice(0, start) + replacement + text.slice(end);
+    assertProtectedStructurePreserved(text, revisedText);
+    return {
+        text: revisedText, start, end: start + replacement.length,
+        changes: [{ start, end, before: selected, after: replacement }],
+        contextEchoSuspected, contextBefore, contextAfter,
+    };
 }
 
 function validateRevisionEdits(text, response) {
@@ -2180,6 +2178,9 @@ async function reviseTextByInstruction(text, instruction, kind) {
 function buildRevisionPreview(result, kind, automaticFollowup) {
     const preview = createElement('div', 'slb-revision-preview');
     preview.append(createElement('p', '', `현재 항목의 ${kind}에서 ${result.changes.length}곳을 수정합니다. 변경 내용을 확인해주세요.`));
+    if (result.contextEchoSuspected) {
+        preview.append(createElement('p', 'slb-revision-note', '주변 문장과 겹치는 표현이 감지되었습니다. 정상적인 수정일 수도 있으니 변경 전후와 적용 결과를 확인한 뒤 선택해주세요. 적용을 누르면 아래 결과를 그대로 반영합니다.'));
+    }
     for (const [index, change] of result.changes.entries()) {
         const section = createElement('section', 'slb-revision-change');
         section.append(
@@ -2189,6 +2190,19 @@ function buildRevisionPreview(result, kind, automaticFollowup) {
             createElement('small', '', '변경 후'),
             createElement('pre', '', change.after || '(삭제)'),
         );
+        preview.append(section);
+    }
+    if (result.contextEchoSuspected) {
+        const section = createElement('section', 'slb-revision-change');
+        const combined = createElement('pre', '');
+        const before = result.contextBefore || '';
+        const after = result.contextAfter || '';
+        combined.append(
+            document.createTextNode((before.length > 200 ? '…' : '') + before.slice(-200)),
+            createElement('mark', 'slb-revision-replacement', result.changes[0].after),
+            document.createTextNode(after.slice(0, 200) + (after.length > 200 ? '…' : '')),
+        );
+        section.append(createElement('small', '', '적용 후 주변 문장 · 강조된 부분만 교체됩니다'), combined);
         preview.append(section);
     }
     if (automaticFollowup) preview.append(createElement('p', 'slb-revision-note', automaticFollowup));
@@ -6041,14 +6055,14 @@ async function runEntryRevision(ui, kind, savedSelection = null) {
             ui.status.textContent = '수정 중 내용이나 항목이 변경되어 이전 결과를 적용하지 않았습니다.';
             return;
         }
-        if (!hasSelection) {
+        if (!hasSelection || revised.contextEchoSuspected) {
             const automaticFollowup = isSource && getSettings().autoTranslateSource
                 ? '원문 변경 자동번역이 켜져 있어 적용 후 번역도 갱신됩니다.'
                 : !isSource && getSettings().autoSyncToSource
                     ? '번역 변경 시 자동 원문 반영이 켜져 있어 적용 후 원문에도 반영됩니다.' : '';
             const preview = buildRevisionPreview(revised, label, automaticFollowup);
             ui.status.textContent = 'AI 수정안을 확인한 뒤 적용해주세요.';
-            const confirmed = await Popup.show.confirm('AI 수정안 확인', preview.outerHTML, {
+            const confirmed = await Popup.show.confirm(revised.contextEchoSuspected ? '주변 문장 중복 여부 확인' : 'AI 수정안 확인', preview.outerHTML, {
                 okButton: '적용', cancelButton: '취소', defaultResult: POPUP_RESULT.CANCELLED,
             });
             if (confirmed !== POPUP_RESULT.AFFIRMATIVE) {
