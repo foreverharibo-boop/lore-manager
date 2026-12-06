@@ -4904,7 +4904,7 @@
     }
 }
 
-/* v1.4.88 — compact, divider-separated extension settings; all rules stay inside this panel. */
+/* v1.4.89 — smaller, divider-separated extension settings; all rules stay inside this panel. */
 #slb-ai-tools {
     --slb-border: var(--SmartThemeBorderColor, rgba(127, 127, 127, 0.35));
     --slb-text: var(--SmartThemeBodyColor, inherit);
@@ -4914,21 +4914,76 @@
 
 #slb-ai-tools .inline-drawer-content {
     gap: 0;
-    padding: 4px 0;
+    padding: 2px 0;
+    font-size: .9em;
+    line-height: 1.35;
     border: 0;
     background: transparent;
 }
 
+/* Native theme controls often set their own font size; inherit the panel size. */
+#slb-ai-tools .inline-drawer-content :is(.text_pole, .menu_button) {
+    font-size: 1em !important;
+    line-height: 1.35;
+}
+
+#slb-ai-tools .inline-drawer-content .text_pole {
+    padding: 4px 8px;
+}
+
+#slb-ai-tools .inline-drawer-content :is(select.text_pole, input.text_pole) {
+    height: 32px;
+}
+
+#slb-ai-tools .inline-drawer-content .menu_button {
+    min-height: 28px;
+    padding: 4px 8px;
+}
+
+#slb-ai-tools .inline-drawer-content input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    min-width: 15px;
+    min-height: 15px;
+    flex: 0 0 15px;
+}
+
+#slb-ai-tools .slb-prompt-field textarea {
+    min-height: 54px;
+}
+
+#slb-ai-tools .slb-manager-mode-choice {
+    grid-template-columns: 16px minmax(0, 1fr);
+    min-height: 36px;
+    padding: 5px 7px;
+    gap: 6px;
+}
+
+#slb-ai-tools .slb-manager-mode-choice > input[type="radio"] {
+    width: 16px;
+    height: 16px;
+}
+
+#slb-ai-tools .slb-manager-mode-choice > input[type="radio"]::before {
+    font-size: 12px;
+}
+
+#slb-ai-tools .slb-backup-settings > summary,
+#slb-ai-tools .slb-data-settings > summary {
+    min-height: 26px;
+    padding: 2px;
+}
+
 #slb-ai-tools .slb-settings-section {
     display: grid;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
     margin: 0;
-    padding: 12px 2px;
+    padding: 10px 2px;
     border: 0;
     border-radius: 0;
     background: transparent;
-    line-height: 1.45;
+    line-height: 1.35;
 }
 
 #slb-ai-tools .slb-settings-section + .slb-settings-section {
@@ -4949,13 +5004,13 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 6px 12px;
+    gap: 4px 8px;
 }
 
 #slb-ai-tools .slb-settings-heading h4 {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     margin: 0;
     font-size: 1em;
     font-weight: 650;
@@ -4979,7 +5034,7 @@
 }
 
 #slb-ai-tools .slb-settings-section :is(select.text_pole, input.text_pole) {
-    min-height: 38px;
+    min-height: 32px;
 }
 
 #slb-ai-tools .slb-settings-section .slb-ai-fields {
@@ -4987,7 +5042,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: 'provider provider' 'profile profile' 'tokens test';
     align-items: end;
-    gap: 8px;
+    gap: 6px;
 }
 
 #slb-ai-tools .slb-settings-section .slb-provider-field { grid-area: provider; }
@@ -5002,16 +5057,16 @@
     min-width: 0 !important;
     min-inline-size: 0 !important;
     max-inline-size: 100% !important;
-    min-height: 38px;
+    min-height: 32px;
     margin: 0;
-    padding: 6px 8px !important;
+    padding: 4px 8px !important;
     gap: 6px;
     font-size: .9em;
 }
 
 #slb-ai-tools .slb-settings-section #slb-ai-status {
     min-width: 0;
-    line-height: 1.45;
+    line-height: 1.35;
     overflow-wrap: anywhere;
 }
 
@@ -5031,15 +5086,15 @@
 }
 
 #slb-ai-tools .slb-settings-section .slb-mobile-display-options {
-    gap: 6px 18px;
+    gap: 4px 14px;
     margin: 0;
 }
 
 #slb-ai-tools .slb-settings-section .slb-mobile-display-options > label {
-    gap: 8px;
-    min-height: 32px;
+    gap: 6px;
+    min-height: 26px;
     white-space: normal;
-    line-height: 1.45;
+    line-height: 1.35;
     cursor: pointer;
 }
 
@@ -5090,7 +5145,7 @@
 
 #slb-ai-tools .slb-settings-section .slb-manager-mode-settings {
     display: grid;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
     margin: 0;
     padding: 0;

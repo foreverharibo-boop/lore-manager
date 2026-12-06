@@ -16,7 +16,7 @@ import { createLorebookBulkEditor } from './bulk-edit.js';
 import { compactNativeSort, enableNativeEntryDrag } from './native-controls.js';
 
 const EXTENSION_NAME = 'simple-lorebook';
-const VERSION = '1.4.88';
+const VERSION = '1.4.89';
 const entryBulkEditor = createLorebookBulkEditor({
     getBook: currentBookName,
     getRows: renderedEntries,
@@ -3114,7 +3114,7 @@ function createAIBar() {
                         <label><input type="checkbox" id="slb-hide-translated-source"> 번역본이 있을 때 원문 숨기기</label>
                     </div>
                     <label class="slb-field slb-prompt-field"><small>추가 지시문 <span class="slb-settings-hint">AI 번역 전용</span></small>
-                        <textarea id="slb-translate-prompt" class="text_pole" rows="3" placeholder="예: 대사는 반말로, 지문은 건조한 문어체로 번역해주세요."></textarea>
+                        <textarea id="slb-translate-prompt" class="text_pole" rows="2" placeholder="예: 대사는 반말로, 지문은 건조한 문어체로 번역해주세요."></textarea>
                     </label>
                     <details class="slb-settings-help">
                         <summary>번역 설정 자세히</summary>
