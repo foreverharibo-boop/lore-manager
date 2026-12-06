@@ -5200,3 +5200,38 @@
     text-decoration: underline;
     text-decoration-style: dotted;
 }
+
+
+/* v1.4.93 — smaller manager action buttons inside the lorebook only. */
+#WorldInfo.slb-active :is(.slb-action, .slb-translate-book),
+#WorldInfo.slb-active .slb-bulk-selection-tools .menu_button {
+    box-sizing: border-box;
+    min-height: 28px !important;
+    height: auto !important;
+    padding: 3px 6px !important;
+    font-size: .88em !important;
+    line-height: 1.3 !important;
+    gap: 3px;
+}
+
+#WorldInfo.slb-active :is(.slb-action, .slb-translate-book) > :is(i, span),
+#WorldInfo.slb-active .slb-bulk-selection-tools .menu_button > :is(i, span) {
+    font-size: 1em !important;
+    line-height: inherit;
+}
+
+#WorldInfo.slb-active .slb-keyword-head > .menu_button.slb-action {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    inline-size: max-content !important;
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+}
+
+@media (max-width: 760px) {
+    #WorldInfo.slb-active .slb-keyword-head > .menu_button.slb-action {
+        font-size: .78em !important;
+    }
+}
