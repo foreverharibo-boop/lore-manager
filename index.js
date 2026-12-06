@@ -16,7 +16,7 @@ import { createLorebookBulkEditor } from './bulk-edit.js';
 import { compactNativeSort, enableNativeEntryDrag } from './native-controls.js';
 
 const EXTENSION_NAME = 'simple-lorebook';
-const VERSION = '1.4.85';
+const VERSION = '1.4.86';
 const entryBulkEditor = createLorebookBulkEditor({
     getBook: currentBookName,
     getRows: renderedEntries,
@@ -4221,6 +4221,13 @@ function bindWorkspaceEntries(entries) {
             // 노드는 후보에서 빼서 observer 자기증폭은 만들지 않는다.
             for (const node of mutation.addedNodes) {
                 if (!(node instanceof Element)) continue;
+                // Our initial header assembly moves the original drag handle
+                // into these containers. Searching their descendants mistakes
+                // that handle for a new native header and reruns the entire
+                // list after the last batch, including all layout measurements.
+                // Keep native row/editor replacement detection above intact.
+                if (node.matches('.slb-entry-header-shell, .slb-header-toggles, .slb-header-grid, .slb-deferred-header-fields')) continue;
+                if (node.matches('.drag-handle') && node.parentElement?.matches('.slb-header-toggles')) continue;
                 if (
                     node.matches(nativeHeaderAdditions)
                     || node.querySelector(nativeHeaderAdditions)
