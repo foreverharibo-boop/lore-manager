@@ -4904,7 +4904,7 @@
     }
 }
 
-/* v1.4.87 — grouped extension settings; all rules stay inside this panel. */
+/* v1.4.88 — compact, divider-separated extension settings; all rules stay inside this panel. */
 #slb-ai-tools {
     --slb-border: var(--SmartThemeBorderColor, rgba(127, 127, 127, 0.35));
     --slb-text: var(--SmartThemeBodyColor, inherit);
@@ -4913,7 +4913,7 @@
 }
 
 #slb-ai-tools .inline-drawer-content {
-    gap: 12px;
+    gap: 0;
     padding: 4px 0;
     border: 0;
     background: transparent;
@@ -4921,14 +4921,27 @@
 
 #slb-ai-tools .slb-settings-section {
     display: grid;
-    gap: 12px;
+    gap: 8px;
     min-width: 0;
-    margin: 0 0 12px;
-    padding: 14px;
-    border: 1px solid var(--slb-border);
-    border-radius: 12px;
+    margin: 0;
+    padding: 12px 2px;
+    border: 0;
+    border-radius: 0;
     background: transparent;
     line-height: 1.45;
+}
+
+#slb-ai-tools .slb-settings-section + .slb-settings-section {
+    border-top: 1px solid var(--slb-border);
+}
+
+#slb-ai-tools .slb-settings-section:first-child { padding-top: 4px; }
+
+#slb-ai-tools .slb-backup-settings,
+#slb-ai-tools .slb-data-settings {
+    margin-top: 0;
+    padding: 8px 2px;
+    border-top: 1px solid var(--slb-border);
 }
 
 #slb-ai-tools .slb-settings-heading {
@@ -4950,7 +4963,7 @@
 }
 
 #slb-ai-tools .slb-settings-section .slb-field {
-    gap: 6px;
+    gap: 4px;
     width: 100%;
     min-width: 0;
     max-width: none;
@@ -4974,7 +4987,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: 'provider provider' 'profile profile' 'tokens test';
     align-items: end;
-    gap: 12px;
+    gap: 8px;
 }
 
 #slb-ai-tools .slb-settings-section .slb-provider-field { grid-area: provider; }
@@ -5039,7 +5052,8 @@
 #slb-ai-tools .slb-settings-section .slb-mobile-display-settings {
     gap: 6px;
     margin: 0;
-    padding: 12px 0 0;
+    padding: 4px 0 0;
+    border-top: 0;
 }
 
 #slb-ai-tools .slb-mobile-display-settings .slb-mobile-display-options {
@@ -5051,8 +5065,8 @@
 
 #slb-ai-tools .slb-settings-help {
     min-width: 0;
-    border-top: 1px solid var(--slb-border);
-    padding-top: 8px;
+    border: 0;
+    padding-top: 0;
     font-size: .88em;
 }
 
@@ -5060,7 +5074,7 @@
     display: list-item;
     width: fit-content;
     max-width: 100%;
-    padding: 4px 0;
+    padding: 2px 0;
     cursor: pointer;
     color: inherit;
 }
@@ -5076,7 +5090,7 @@
 
 #slb-ai-tools .slb-settings-section .slb-manager-mode-settings {
     display: grid;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -5097,7 +5111,6 @@
 }
 
 @container (max-width: 320px) {
-    #slb-ai-tools .slb-settings-section { padding: 10px; }
     #slb-ai-tools .slb-settings-section .slb-ai-fields {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas: 'provider' 'profile' 'tokens' 'test';
