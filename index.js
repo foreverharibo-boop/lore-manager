@@ -16,7 +16,7 @@ import { createLorebookBulkEditor } from './bulk-edit.js';
 import { compactNativeSort, enableNativeEntryDrag } from './native-controls.js';
 
 const EXTENSION_NAME = 'simple-lorebook';
-const VERSION = '1.4.94';
+const VERSION = '1.4.95';
 const entryBulkEditor = createLorebookBulkEditor({
     getBook: currentBookName,
     getRows: renderedEntries,
@@ -3231,6 +3231,64 @@ async function renderBackupList() {
     }
 }
 
+function initializeSettingsTabs(bar) {
+    const content = bar.querySelector('.inline-drawer-content');
+    if (!content || content.querySelector('.slb-settings-tabs')) return;
+    const categories = [
+        ['connection', '연결'], ['translation', '번역'], ['display', '화면'],
+        ['mode', '모드'], ['backup', '백업'], ['data', '데이터'],
+    ];
+    const tablist = createElement('div', 'slb-settings-tabs');
+    tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-label', '로어북 매니저 설정');
+    const tabs = [];
+    const panels = [];
+    for (const [name, label] of categories) {
+        const panel = content.querySelector(`[data-settings-panel="${name}"]`);
+        if (!panel) continue;
+        const tab = createElement('button', 'slb-settings-tab', label);
+        tab.type = 'button';
+        tab.id = `slb-settings-tab-${name}`;
+        tab.dataset.settingsTab = name;
+        tab.setAttribute('role', 'tab');
+        panel.id = `slb-settings-panel-${name}`;
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+        tab.setAttribute('aria-controls', panel.id);
+        tabs.push(tab);
+        panels.push(panel);
+        tablist.append(tab);
+    }
+    if (!tabs.length) return;
+    const activate = index => {
+        const changed = tabs[index].getAttribute('aria-selected') !== 'true';
+        tabs.forEach((tab, position) => {
+            const active = position === index;
+            tab.setAttribute('aria-selected', String(active));
+            tab.tabIndex = active ? 0 : -1;
+            panels[position].hidden = !active;
+        });
+        // Keep the same controls and listeners while switching views.
+        if (changed && tabs[index].dataset.settingsTab === 'backup') renderBackupList();
+    };
+    tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => activate(index));
+        tab.addEventListener('keydown', event => {
+            let next;
+            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = tabs.length - 1;
+            else return;
+            event.preventDefault();
+            activate(next);
+            tabs[next].focus();
+        });
+    });
+    content.prepend(tablist);
+    activate(0);
+}
+
 function createAIBar() {
     if (document.getElementById('slb-ai-tools')) return;
     const container = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
@@ -3245,7 +3303,7 @@ function createAIBar() {
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content" style="display: none;">
-                <section class="slb-settings-section" aria-labelledby="slb-connection-heading">
+                <section class="slb-settings-section" data-settings-panel="connection" aria-labelledby="slb-connection-heading">
                     <div class="slb-settings-heading">
                         <h4 id="slb-connection-heading"><i class="fa-solid fa-plug" aria-hidden="true"></i> 연결 설정</h4>
                         <span class="slb-ai-badge">메인 연결과 독립</span>
@@ -3265,7 +3323,7 @@ function createAIBar() {
                         <div><p>AI 수정·키워드 추천은 전용 프로필을 사용합니다. 구글 번역 모드의 원문 반영은 무료 구글 번역을 사용합니다.</p><p>AI 출력 토큰은 AI 번역·AI 수정·번역본의 원문 반영에 적용됩니다.</p></div>
                     </details>
                 </section>
-                <section class="slb-settings-section" aria-labelledby="slb-translation-heading">
+                <section class="slb-settings-section" data-settings-panel="translation" aria-labelledby="slb-translation-heading">
                     <div class="slb-settings-heading"><h4 id="slb-translation-heading"><i class="fa-solid fa-language" aria-hidden="true"></i> 번역 설정</h4></div>
                     <fieldset class="slb-translation-targets">
                         <legend>번역할 항목</legend>
@@ -3283,10 +3341,10 @@ function createAIBar() {
                     </label>
                     <details class="slb-settings-help">
                         <summary>번역 설정 자세히</summary>
-                        <div><p>선택한 항목은 기존 번역 버튼과 자동·일괄 번역에 적용됩니다. 제목·키워드 번역본은 직접 수정할 수 있으며, 실제 제목과 호출 키워드는 바뀌지 않습니다.</p><p>번역 언어는 각 항목의 원문 EN/KO · 번역 KO/EN 배지를 따릅니다. 배지를 누르면 방향이 바뀝니다.</p><p>추가 지시문에는 문체·존칭·용어 같은 요구사항을 적어주세요. 구글 번역에는 적용되지 않습니다.</p></div>
+                        <div><p>선택한 항목은 기존 번역 버튼과 자동·일괄 번역에 적용됩니다. 제목·키워드 번역본은 직접 수정할 수 있으며, 실제 제목과 호출 키워드는 바뀌지 않습니다.</p><p>기본 번역 방향은 영어 원문 → 한국어 번역이며, 항목에 저장된 번역 방향이 있으면 그대로 사용합니다.</p><p>추가 지시문에는 문체·존칭·용어 같은 요구사항을 적어주세요. 구글 번역에는 적용되지 않습니다.</p></div>
                     </details>
                 </section>
-                <section class="slb-settings-section" aria-labelledby="slb-display-heading">
+                <section class="slb-settings-section" data-settings-panel="display" aria-labelledby="slb-display-heading">
                     <div class="slb-settings-heading"><h4 id="slb-display-heading"><i class="fa-solid fa-display" aria-hidden="true"></i> 화면 표시</h4></div>
                     <label class="slb-field slb-options-location-field"><small>자동 번역 옵션 표시 위치</small><select id="slb-options-location" class="text_pole">
                         <option value="lorebook">로어북 상단</option>
@@ -3302,7 +3360,7 @@ function createAIBar() {
                         </div>
                     </div>
                 </section>
-                <section class="slb-settings-section" aria-labelledby="slb-mode-heading">
+                <section class="slb-settings-section" data-settings-panel="mode" aria-labelledby="slb-mode-heading">
                     <div class="slb-settings-heading"><h4 id="slb-mode-heading"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> 매니저 방식</h4></div>
                     <fieldset class="slb-manager-mode-settings" aria-labelledby="slb-mode-heading">
                         <div class="slb-manager-mode-options">
@@ -3322,8 +3380,8 @@ function createAIBar() {
                         <div><p>기본 모드는 Foldy와 분리된 기존 로어북 매니저입니다. Foldy 연동 모드는 Foldy 원본 폴더 기능과 화면에 로어북 매니저를 연결합니다.</p><p>두 모드는 독립적으로 동작합니다. Foldy 감지·렌더·대기는 연동 모드를 직접 선택했을 때만 시작됩니다.</p></div>
                     </details>
                 </section>
-                <details class="slb-backup-settings">
-                    <summary><span><i class="fa-solid fa-box-archive" aria-hidden="true"></i> 로어북 백업</span><small id="slb-backup-count">0개</small></summary>
+                <section class="slb-settings-section slb-backup-settings" data-settings-panel="backup" aria-labelledby="slb-backup-heading">
+                    <div class="slb-settings-heading"><h4 id="slb-backup-heading"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> 로어북 백업</h4><small id="slb-backup-count">0개</small></div>
                     <div class="slb-backup-body">
                         <div class="slb-backup-toolbar">
                             <label><input type="checkbox" id="slb-auto-backup-enabled"> 로어북 자동 백업</label>
@@ -3337,9 +3395,9 @@ function createAIBar() {
                         <small class="slb-backup-note">API를 사용하지 않습니다. 로어북을 열 때 기준본을 저장하고, 마지막 수정 3분 후 또는 계속 수정 중이면 30분마다 변경본을 저장합니다. 모든 로어북을 합쳐 최근 20개를 보관합니다.</small>
                         <div id="slb-backup-list" class="slb-backup-list"></div>
                     </div>
-                </details>
-                <details class="slb-data-settings">
-                    <summary><span><i class="fa-solid fa-broom" aria-hidden="true"></i> 데이터 관리</span></summary>
+                </section>
+                <section class="slb-settings-section slb-data-settings" data-settings-panel="data" aria-labelledby="slb-data-heading">
+                    <div class="slb-settings-heading"><h4 id="slb-data-heading"><i class="fa-solid fa-broom" aria-hidden="true"></i> 데이터 관리</h4></div>
                     <div class="slb-data-body">
                         <small>실제 로어북 원문은 건드리지 않고, 이 확장이 저장한 번역본·백업·설정만 정리합니다.</small>
                         <div class="slb-data-actions">
@@ -3349,11 +3407,12 @@ function createAIBar() {
                         </div>
                         <small>Termux에서 폴더를 직접 지울 때는 코드가 실행되지 않으므로, 먼저 ‘전체 데이터 초기화’를 눌러주세요.</small>
                     </div>
-                </details>
+                </section>
             </div>
         </div>`;
 
     container.append(bar);
+    initializeSettingsTabs(bar);
     fillProfileSelect();
 
     const settings = getSettings();
@@ -3526,9 +3585,6 @@ function createAIBar() {
             backupImportFile.value = '';
             backupImport.disabled = false;
         }
-    });
-    document.querySelector('.slb-backup-settings')?.addEventListener('toggle', event => {
-        if (event.currentTarget.open) renderBackupList();
     });
     document.getElementById('slb-clear-translations')?.addEventListener('click', async event => {
         if (!confirm('이 확장이 저장한 모든 로어북 번역본을 삭제할까요? 실제 로어북 원문과 백업은 유지됩니다.')) return;
@@ -6291,7 +6347,11 @@ function enhanceEntry(entry) {
 
     const sourceAI = createMenuButton('fa-solid fa-wand-magic-sparkles', 'AI로 수정', '선택한 원문 수정 · 선택하지 않으면 AI가 수정할 부분을 찾아 제안');
     const sourceActions = [sourceAI];
-    if (maximize) sourceActions.push(maximize);
+    if (maximize) {
+        // Use the same theme classes as the adjacent action; keep native events.
+        maximize.classList.add('menu_button', 'slb-action');
+        sourceActions.push(maximize);
+    }
     const sourceHeader = buildEditorHeader('원문', sourceActions);
 
     sourcePane.classList.add('slb-source-pane');
