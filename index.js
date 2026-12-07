@@ -16,7 +16,7 @@ import { createLorebookBulkEditor } from './bulk-edit.js';
 import { compactNativeSort, enableNativeEntryDrag } from './native-controls.js';
 
 const EXTENSION_NAME = 'simple-lorebook';
-const VERSION = '1.4.93';
+const VERSION = '1.4.94';
 const entryBulkEditor = createLorebookBulkEditor({
     getBook: currentBookName,
     getRows: renderedEntries,
@@ -6115,13 +6115,10 @@ function setMenuButtonLabel(button, label, title = '') {
     if (button && title) button.title = title;
 }
 
-function buildEditorHeader(title, badge, actions = [], languageRole = '') {
+function buildEditorHeader(title, actions = []) {
     const header = createElement('div', 'slb-entry-editor-head');
     const heading = createElement('div', 'slb-entry-editor-title');
-    const languageButton = createElement('button', 'slb-lang-badge', badge);
-    languageButton.type = 'button';
-    languageButton.dataset.languageRole = languageRole;
-    heading.append(createElement('span', '', title), languageButton);
+    heading.append(createElement('span', '', title));
     const actionRow = createElement('div', 'slb-entry-actions');
     actionRow.append(...actions);
     header.append(heading, actionRow);
@@ -6146,24 +6143,12 @@ function syncMemoryBooksRegenerationButton(entry) {
 function updateEntryLanguageUI(ui) {
     const sourceBadge = entryLanguageBadge(ui.sourceLanguage);
     const translationBadge = entryLanguageBadge(ui.translationLanguage);
-    const nextSourceBadge = translationBadge;
-    const nextTranslationBadge = sourceBadge;
-    const switchLabel = `언어 방향 전환: 원문 ${nextSourceBadge} · 번역 ${nextTranslationBadge}`;
-
-    ui.sourceLanguageButton.textContent = sourceBadge;
-    ui.translationLanguageButton.textContent = translationBadge;
-    for (const button of [ui.sourceLanguageButton, ui.translationLanguageButton]) {
-        button.title = `${switchLabel} (입력 내용은 이동하지 않음)`;
-        button.setAttribute('aria-label', switchLabel);
-    }
-    ui.sourceLanguageButton.dataset.language = ui.sourceLanguage;
-    ui.translationLanguageButton.dataset.language = ui.translationLanguage;
     ui.source.dataset.slbLanguage = sourceBadge;
     ui.translation.dataset.slbLanguage = translationBadge;
     ui.translation.placeholder = `${translationBadge} 번역문 · 이 칸은 로어북 매니저에만 저장됩니다.`;
     setMenuButtonLabel(
         ui.retranslateButton,
-        `${translationBadge}로 번역`,
+        ui.translationLanguage === ENTRY_LANGUAGE_KOREAN ? '한국어로 번역' : '영어로 번역',
         `위 ${sourceBadge} 원문을 아래 ${translationBadge} 번역으로 변환`,
     );
     setMenuButtonLabel(
@@ -6173,32 +6158,6 @@ function updateEntryLanguageUI(ui) {
     );
     ui.entry.dataset.slbSourceLanguage = sourceBadge;
     ui.entry.dataset.slbTranslationLanguage = translationBadge;
-}
-
-function toggleEntryLanguageDirection(ui) {
-    if (ui.flags.translating) {
-        ui.status.textContent = '진행 중인 번역이 끝난 뒤 EN/KO 방향을 바꿔주세요.';
-        return;
-    }
-    const key = `${ui.book}:${ui.uid}`;
-    clearTimeout(state.sourceTimers.get(key));
-    clearTimeout(state.translationTimers.get(key));
-    state.sourceTimers.delete(key);
-    state.translationTimers.delete(key);
-
-    const pair = saveEntryLanguagePair(
-        ui.book,
-        ui.uid,
-        ui.translationLanguage,
-        ui.sourceLanguage,
-    );
-    ui.sourceLanguage = pair.sourceLanguage;
-    ui.translationLanguage = pair.translationLanguage;
-    ui.reflectionBaseline = { text: '', sourceHash: '', sourceText: '' };
-    updateEntryLanguageUI(ui);
-    syncMetadataTranslations(ui.entry);
-    if (ui.translation.value) savePendingTranslation(ui, ui.translation.value);
-    ui.status.textContent = `방향 변경됨 · 원문 ${entryLanguageBadge(ui.sourceLanguage)} / 번역 ${entryLanguageBadge(ui.translationLanguage)} · 입력 내용은 그대로 유지했습니다.`;
 }
 
 function createTab(name, label) {
@@ -6331,16 +6290,9 @@ function enhanceEntry(entry) {
     const recursionMeta = nativeRow ? Array.from(nativeRow.children).find(child => child.querySelector?.('input[name="excludeRecursion"]')) : null;
 
     const sourceAI = createMenuButton('fa-solid fa-wand-magic-sparkles', 'AI로 수정', '선택한 원문 수정 · 선택하지 않으면 AI가 수정할 부분을 찾아 제안');
-    const sourceActions = [];
+    const sourceActions = [sourceAI];
     if (maximize) sourceActions.push(maximize);
-    sourceActions.push(sourceAI);
-    const sourceHeader = buildEditorHeader(
-        '원문',
-        entryLanguageBadge(languagePair.sourceLanguage),
-        sourceActions,
-        'source',
-    );
-    const sourceLanguageButton = sourceHeader.querySelector('.slb-lang-badge');
+    const sourceHeader = buildEditorHeader('원문', sourceActions);
 
     sourcePane.classList.add('slb-source-pane');
     sourcePane.insertBefore(sourceHeader, nativeLabel || source);
@@ -6349,13 +6301,7 @@ function enhanceEntry(entry) {
     const translationPane = createElement('div', 'slb-translation-pane');
     const retranslate = createMenuButton('fa-solid fa-arrows-rotate', '번역', '현재 원문 번역');
     const translationAI = createMenuButton('fa-solid fa-wand-magic-sparkles', 'AI로 수정', '선택한 번역문 수정 · 선택하지 않으면 AI가 수정할 부분을 찾아 제안');
-    const translationHeader = buildEditorHeader(
-        '번역',
-        entryLanguageBadge(languagePair.translationLanguage),
-        [retranslate, translationAI],
-        'translation',
-    );
-    const translationLanguageButton = translationHeader.querySelector('.slb-lang-badge');
+    const translationHeader = buildEditorHeader('번역', [retranslate, translationAI]);
     const translation = createElement('textarea', 'text_pole slb-translation-text');
     translation.rows = 8;
     translation.placeholder = '번역문';
@@ -6689,8 +6635,6 @@ function enhanceEntry(entry) {
         status: syncStatus,
         applyButton,
         retranslateButton: retranslate,
-        sourceLanguageButton,
-        translationLanguageButton,
         sourceLanguage: languagePair.sourceLanguage,
         translationLanguage: languagePair.translationLanguage,
         reflectionBaseline: getTranslationReflectionBaseline(
@@ -6777,8 +6721,6 @@ function enhanceEntry(entry) {
         else translateEntrySource(ui, true);
     });
     applyButton.addEventListener('click', () => reflectEntryTranslation(ui, { manual: true }));
-    sourceLanguageButton.addEventListener('click', () => toggleEntryLanguageDirection(ui));
-    translationLanguageButton.addEventListener('click', () => toggleEntryLanguageDirection(ui));
     // 버튼에 포커스가 이동하기 전에 모바일/데스크톱 선택 범위를 보관한다.
     sourceAI.addEventListener('pointerdown', () => {
         ui.sourceAISelection = { start: source.selectionStart, end: source.selectionEnd };

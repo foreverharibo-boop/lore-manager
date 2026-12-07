@@ -282,8 +282,7 @@
     font-weight: 600;
 }
 
-#slb-ai-tools .slb-ai-badge,
-#WorldInfo.slb-active .slb-lang-badge {
+#slb-ai-tools .slb-ai-badge {
     display: inline-flex;
     align-items: center;
     padding: 2px 7px;
@@ -292,20 +291,6 @@
     color: var(--slb-text);
     font-size: 0.82em;
     white-space: nowrap;
-}
-
-#WorldInfo.slb-active button.slb-lang-badge {
-    appearance: none;
-    border: 1px solid color-mix(in srgb, var(--slb-accent) 38%, transparent);
-    font: inherit;
-    line-height: 1.2;
-    cursor: pointer;
-}
-
-#WorldInfo.slb-active button.slb-lang-badge:hover,
-#WorldInfo.slb-active button.slb-lang-badge:focus-visible {
-    background: color-mix(in srgb, var(--slb-accent) 28%, transparent);
-    outline: none;
 }
 
 #slb-ai-tools .slb-field {
@@ -1084,6 +1069,9 @@
 
 #WorldInfo.slb-active .slb-entry-editor-head {
     flex-wrap: nowrap;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
     box-sizing: border-box;
     height: 38px;
     min-height: 38px;
@@ -1103,7 +1091,9 @@
 #WorldInfo.slb-active .slb-entry-actions {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    gap: 6px;
     flex: 0 0 auto;
     white-space: nowrap;
 }
@@ -1113,6 +1103,24 @@
     min-width: 0;
     padding-inline: 5px;
     gap: 3px;
+}
+
+/* Keep the native maximize node and its handler; only match the toolbar size. */
+#WorldInfo.slb-active .slb-entry-actions .editor_maximize {
+    display: inline-flex;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--slb-border);
+    border-radius: 6px;
+    background: var(--slb-surface);
+    color: inherit;
+    cursor: pointer;
 }
 
 #WorldInfo.slb-active .slb-source-pane textarea[name="content"],
@@ -1148,6 +1156,7 @@
     word-break: keep-all !important;
     writing-mode: horizontal-tb !important;
     padding-inline: 10px !important;
+    margin-inline-start: auto !important;
 }
 
 #WorldInfo.slb-active .slb-sync-status {
@@ -1177,11 +1186,13 @@
 }
 
 #WorldInfo.slb-active .slb-content-entry-meta > span {
-    display: inline-flex !important;
+    display: flex !important;
+    flex: 1 1 100%;
+    width: 100%;
     max-width: 100%;
     min-width: 0;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 6px;
     flex-wrap: wrap;
 }
@@ -1193,6 +1204,7 @@
     min-width: 0 !important;
     min-height: 30px;
     margin: 0 !important;
+    margin-inline-start: auto !important;
     padding: 4px 8px !important;
     align-items: center;
     justify-content: center;
